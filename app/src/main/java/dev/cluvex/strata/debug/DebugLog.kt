@@ -66,13 +66,21 @@ object DebugLog {
         }.onFailure { Log.e(TAG, "Log capture stopped", it) }
     }
 
+    // While the main thread is stuck, record what it is running (up to 5 samples per stall)
     private fun watchMainThread() = thread(isDaemon = true, name = "main-watchdog") {
-        val main = Handler(Looper.getMainLooper())
+        val looper = Looper.getMainLooper()
+        val main = Handler(looper)
         while (true) {
-            val answered = java.util.concurrent.atomic.AtomicBoolean()
-            main.post { answered.set(true) }
-            Thread.sleep(4000)
-            if (!answered.get()) e("Main thread blocked for 4s:\n" + Looper.getMainLooper().thread.stackTrace.joinToString("\n"))
+            val answered = java.util.concurrent.CountDownLatch(1)
+            main.post { answered.countDown() }
+            var samples = 0
+            while (!answered.await(120, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (samples < 5) {
+                    samples++
+                    e("STALL sample $samples:\n" + looper.thread.stackTrace.take(45).joinToString("\n"))
+                }
+            }
+            Thread.sleep(50)
         }
     }
 }

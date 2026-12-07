@@ -28,6 +28,12 @@ class LogActivity : Activity() {
         fun button(label: String, action: () -> Unit) = Button(this).apply { text = label; setOnClickListener { action() } }
         val bar = LinearLayout(this).apply {
             addView(button("Refresh") { view.text = read() })
+            addView(button("Share stalls") {
+                val log = File(DebugLog.dir(this@LogActivity), "app.log")
+                val stalls = if (log.exists()) log.readLines().filter { "StrataDebug" in it && !it.contains(" D StrataDebug") }.joinToString("\n").takeLast(60_000) else ""
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, stalls.ifEmpty { "No stalls recorded" })
+                startActivity(Intent.createChooser(send, "Share stalls"))
+            })
             addView(button("Share") {
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, read())
                 startActivity(Intent.createChooser(send, "Share log"))
