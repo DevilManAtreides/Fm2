@@ -195,6 +195,7 @@ class ExplorerViewModel(
             if (navJobs[Pane.LEFT] == null) navigate(Pane.LEFT, left, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
             if (navJobs[Pane.RIGHT] == null) navigate(Pane.RIGHT, right, initial = true, history = HistoryOp.NONE, fallbacks = listOf(rootPath))
             navJobs[Pane.LEFT]?.join()
+            dev.cluvex.strata.ui.Boot.listed = true
             navJobs[Pane.RIGHT]?.join()
             _state.map { it.left.path to it.right.path }.distinctUntilChanged().debounce(800).collect { (l, r) ->
                 if (!RemoteUri.isRemote(l) && !RemoteUri.isRemote(r)) settingsRepo.setLastFolders(l, r)
