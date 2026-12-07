@@ -284,6 +284,8 @@ class ExplorerViewModel(
         reveal: Collection<String> = emptyList(),
         fallbacks: List<String> = emptyList(),
     ) {
+        // Single pane: never list the pane that is not on screen
+        if (pane != _state.value.active) return
         dev.cluvex.strata.debug.DebugLog.d("Navigate $path")
         navJobs[pane]?.cancel()
         updatePane(pane) { it.copy(loading = true) }
