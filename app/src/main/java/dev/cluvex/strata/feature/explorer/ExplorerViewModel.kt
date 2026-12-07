@@ -282,6 +282,7 @@ class ExplorerViewModel(
         reveal: Collection<String> = emptyList(),
         fallbacks: List<String> = emptyList(),
     ) {
+        dev.cluvex.strata.debug.DebugLog.d("Navigate $path")
         navJobs[pane]?.cancel()
         updatePane(pane) { it.copy(loading = true) }
         navJobs[pane] = viewModelScope.launch {
@@ -1108,12 +1109,14 @@ class ExplorerViewModel(
         onDone: (OpProgress.Finished) -> Unit,
     ) {
         viewModelScope.launch {
+            dev.cluvex.strata.debug.DebugLog.d("Task started: $title")
             _state.update { it.copy(task = TaskState(title = title, indeterminate = true)) }
             try {
                 withContext(Dispatchers.IO) { work() }.collect { p ->
                     when (p) {
                         is OpProgress.Running -> _state.update { it.copy(task = taskState(title, p)) }
                         is OpProgress.Finished -> {
+                            dev.cluvex.strata.debug.DebugLog.d("Task finished: $title, ok=${p.okCount}, failed=${p.failed}, skipped=${p.skipped.size}")
                             _state.update { it.copy(task = null) }
                             if (sound == null) {
                                 UiSounds.forTask(title, failed = p.failed.isNotEmpty(), okCount = p.okCount)
@@ -1134,6 +1137,7 @@ class ExplorerViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                dev.cluvex.strata.debug.DebugLog.e("Task failed: $title", e)
                 if (!onError(e)) {
                     UiSounds.play(UiSound.ERROR)
                     postMessage(tr(R.string.explorer_task_error, title, e.message ?: e.javaClass.simpleName))

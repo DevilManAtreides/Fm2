@@ -279,6 +279,9 @@ fun ExplorerScreen(
                             IconButton(onClick = { overflow = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                             DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.common_refresh)) }, onClick = { overflow = false; vm.refreshAll() })
+                                if (dev.cluvex.strata.debug.DebugLog.enabled(context)) {
+                                    DropdownMenuItem(text = { Text("Debug log") }, onClick = { overflow = false; context.startActivity(android.content.Intent(context, dev.cluvex.strata.debug.LogActivity::class.java)) })
+                                }
                                 DropdownMenuItem(text = { Text(stringResource(R.string.explorer_jump_to_path_more)) }, onClick = { overflow = false; dialog = Dialog.JumpTo(ui.active) })
                                 DropdownMenuItem(
                                     text = { Text(stringResource(if (ui.settings.showHidden) R.string.common_hide_hidden else R.string.common_show_hidden)) },

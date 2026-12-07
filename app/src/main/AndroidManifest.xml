@@ -136,5 +136,7 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <activity android:name=".debug.LogActivity" android:exported="false" android:process=":logs"
+            android:label="Strata logs" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     </application>
 </manifest>

@@ -26,6 +26,9 @@ class StrataApp : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        // The log viewer process skips normal startup
+        if (java.io.File("/proc/self/cmdline").readText().trim('\u0000').endsWith(":logs")) return
+        dev.cluvex.strata.debug.DebugLog.install(this)
         AppLocales.install(this)
         Formatters.locale = resources.configuration.locales[0]
         Vault.init(filesDir, cacheDir)
