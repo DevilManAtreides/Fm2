@@ -2,6 +2,7 @@
 
 package dev.cluvex.strata.feature.explorer
 
+import okio.Path.Companion.toPath
 import dev.cluvex.strata.core.i18n.separator
 import dev.cluvex.strata.R
 import dev.cluvex.strata.core.i18n.tr
@@ -301,6 +302,8 @@ class ExplorerViewModel(
                 return@launch
             }
             val items = listing.items
+            // Load the first screen of icons while the old folder is still showing, then switch
+            if (!refresh && !listing.viaRoot && !RemoteUri.isRemote(opened)) preloadIcons(opened, items)
             updatePane(pane) { p ->
                 val samePath = p.path == opened
                 val dir = directionOf(p.path, opened)
@@ -325,6 +328,32 @@ class ExplorerViewModel(
             }
             refreshMountState(pane, opened, listing.viaRoot)
         }
+    }
+
+    private suspend fun preloadIcons(path: String, items: List<FileItem>) {
+        val started = android.os.SystemClock.elapsedRealtime()
+        val context = getApplication<Application>()
+        val settings = _state.value.settings
+        val first = withContext(Dispatchers.Default) {
+            visibleItems(PaneState(path = path, items = items), settings, "").take(20)
+        }
+        val loader = coil3.SingletonImageLoader.get(context)
+        val jobs = first.mapNotNull { item ->
+            val kind = dev.cluvex.strata.core.util.FileKinds.of(item)
+            val request = coil3.request.ImageRequest.Builder(context).size(192)
+            when {
+                settings.list.apkIcons && kind == dev.cluvex.strata.core.util.FileKind.APK ->
+                    request.data(dev.cluvex.strata.core.media.ApkIcon(item.path, item.lastModified))
+                settings.list.thumbnails && (kind == dev.cluvex.strata.core.util.FileKind.IMAGE || kind == dev.cluvex.strata.core.util.FileKind.VIDEO) -> {
+                    if (item.extension == "gif" || item.extension == "webp") request.decoderFactory(coil3.decode.BitmapFactoryDecoder.Factory())
+                    request.data(item.path.toPath())
+                }
+                else -> null
+            }?.let { ready -> viewModelScope.launch { loader.execute(ready.build()) } }
+        }
+        // Slow files keep loading afterwards instead of holding the folder back
+        kotlinx.coroutines.withTimeoutOrNull(1500) { jobs.forEach { it.join() } }
+        dev.cluvex.strata.debug.DebugLog.d("Preloaded ${jobs.size} icons in ${android.os.SystemClock.elapsedRealtime() - started} ms")
     }
 
     private var mountsCache: Pair<Long, List<MountEntry>>? = null
