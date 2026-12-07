@@ -70,11 +70,8 @@ import dev.cluvex.strata.core.model.ListPrefs
 import dev.cluvex.strata.core.util.FileKind
 import dev.cluvex.strata.core.util.FileKinds
 import dev.cluvex.strata.core.util.Formatters
-import dev.cluvex.strata.feature.explorer.dnd.DropHalo
 import dev.cluvex.strata.feature.explorer.dnd.DropLook
-import dev.cluvex.strata.feature.explorer.dnd.dropHaloBehind
 import dev.cluvex.strata.feature.explorer.dnd.fileGestures
-import dev.cluvex.strata.feature.explorer.dnd.rememberDropAnimation
 import dev.cluvex.strata.ui.LocalSettings
 import dev.cluvex.strata.ui.LocalUiDensity
 import dev.cluvex.strata.ui.theme.KindPalette
@@ -105,7 +102,6 @@ fun FileRow(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, motion.fastSpatialSpec(), label = "press")
-    val look = rememberDropAnimation(drop)
     val background by animateColorAsState(
         when {
             drop.hovered -> colors.primaryContainer.copy(alpha = 0.6f)
@@ -138,7 +134,7 @@ fun FileRow(
             .padding(horizontal = 6.dp, vertical = density.rowPadDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DropHalo(look, drop.anchor) {
+        Box(contentAlignment = Alignment.Center) {
             Leading(item, selected, showThumbnail, iconSize, if (settings.behavior.iconTapSelects) onIconClick else null)
         }
         Spacer(Modifier.width(if (density.iconDp <= 30) 8.dp else 10.dp))
@@ -202,7 +198,6 @@ fun FileTile(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, motion.fastSpatialSpec(), label = "press")
-    val look = rememberDropAnimation(drop)
     val background by animateColorAsState(
         when {
             drop.hovered -> colors.primaryContainer
@@ -237,7 +232,7 @@ fun FileTile(
             .testTag("file-tile"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).then(drop.anchor).dropHaloBehind(look, reach = 0.72f), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
             val picture = showThumbnail && list.thumbnails && (kind == FileKind.IMAGE || kind == FileKind.VIDEO)
             val apk = showThumbnail && list.apkIcons && kind == FileKind.APK
             when {

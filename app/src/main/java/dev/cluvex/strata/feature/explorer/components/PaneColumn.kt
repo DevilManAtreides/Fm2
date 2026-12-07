@@ -90,15 +90,12 @@ import dev.cluvex.strata.core.model.FileItem
 import dev.cluvex.strata.core.model.ViewMode
 import dev.cluvex.strata.feature.explorer.Pane
 import dev.cluvex.strata.feature.explorer.dnd.DragSession
-import dev.cluvex.strata.feature.explorer.dnd.DropHalo
 import dev.cluvex.strata.feature.explorer.dnd.DropLook
 import dev.cluvex.strata.feature.explorer.dnd.FileDragState
 import dev.cluvex.strata.feature.explorer.dnd.LocalFileDrag
 import dev.cluvex.strata.feature.explorer.dnd.PaneScroller
 import dev.cluvex.strata.feature.explorer.dnd.dropAnchor
-import dev.cluvex.strata.feature.explorer.dnd.dropHaloBehind
 import dev.cluvex.strata.feature.explorer.dnd.dropSpot
-import dev.cluvex.strata.feature.explorer.dnd.rememberDropAnimation
 import dev.cluvex.strata.ui.LocalSettings
 import dev.cluvex.strata.core.remote.RemoteUri
 import dev.cluvex.strata.feature.explorer.NavDirection
@@ -470,7 +467,6 @@ private fun FolderGrid(
 @Composable
 private fun ParentTile(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
     val colors = MaterialTheme.colorScheme
-    val anim = rememberDropAnimation(look)
     Column(
         Modifier
             .then(look.spot)
@@ -481,7 +477,7 @@ private fun ParentTile(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1f).then(look.anchor).dropHaloBehind(anim, reach = 0.72f), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
             Box(Modifier.size(56.dp).clip(MaterialTheme.shapes.large).background(colors.surfaceVariant), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.ArrowUpward, contentDescription = null, tint = colors.onSurfaceVariant)
             }
@@ -493,7 +489,6 @@ private fun ParentTile(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
 @Composable
 private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
     val colors = MaterialTheme.colorScheme
-    val anim = rememberDropAnimation(look)
     Row(
         Modifier
             .then(look.spot)
@@ -504,7 +499,7 @@ private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DropHalo(anim, look.anchor) {
+        Box(contentAlignment = Alignment.Center) {
             Box(
                 Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(colors.surfaceVariant),
                 contentAlignment = Alignment.Center,
