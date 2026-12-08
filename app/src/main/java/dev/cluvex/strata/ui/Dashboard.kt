@@ -1,6 +1,14 @@
 package dev.cluvex.strata.ui
 
 import android.content.Context
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -81,7 +89,6 @@ import dev.cluvex.strata.core.model.CornerStyle
 import dev.cluvex.strata.core.model.ThemeMode
 import dev.cluvex.strata.core.model.ThemeStyle
 
-private val CARDS = listOf("storage" to "Storage", "categories" to "Categories", "folders" to "Folders", "themes" to "Themes", "tools" to "Tools")
 
 private enum class Kind(val label: String, val icon: ImageVector, val color: Color, val extensions: Set<String>) {
     IMAGES("Images", Icons.Rounded.Image, Color(0xFF42A5F5), setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp")),
@@ -185,6 +192,7 @@ private val PRESETS = listOf(
     look("Mono", ThemeMode.DARK, 0xFF808080, ThemeStyle.MONOCHROME, CornerStyle.SQUARE),
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Dashboard(
     onFolder: (String) -> Unit,
@@ -194,48 +202,15 @@ fun Dashboard(
     onTheme: ((AppearancePrefs) -> AppearancePrefs) -> Unit,
 ) {
     val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences("dashboard", Context.MODE_PRIVATE) }
-    var order by remember {
-        val saved = prefs.getString("order2", "").orEmpty().split(",").filter { id -> CARDS.any { it.first == id } }
-        mutableStateOf(saved + CARDS.map { it.first }.filter { it !in saved })
-    }
-    var hidden by remember { mutableStateOf(prefs.getStringSet("hidden2", emptySet()).orEmpty().toSet()) }
-    var chart by remember { mutableStateOf(prefs.getString("chart", "Pie") ?: "Pie") }
-    var editing by remember { mutableStateOf(false) }
-    var styling by remember { mutableStateOf(false) }
+    remember { HomeConfig.load(context); Looks.load(context) }
+    var settingsFor by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<Kind?>(null) }
     val files by produceState(lastScan) {
         value = withContext(Dispatchers.IO) { runCatching { scan(context) }.getOrDefault(lastScan) }
         lastScan = value
     }
-    fun save() = prefs.edit().putString("order2", order.joinToString(",")).putStringSet("hidden2", hidden).putString("chart", chart).apply()
-    fun move(from: Int, to: Int) {
-        if (to !in order.indices) return
-        order = order.toMutableList().apply { add(to, removeAt(from)) }
-        save()
-    }
     fun bytes(n: Long) = Formatter.formatFileSize(context, n)
     val root = Environment.getExternalStorageDirectory()
-
-    if (styling) {
-        BackHandler { styling = false }
-        Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TextButton({ styling = false }) { Text("Back  •  Home settings") }
-            LookEditor("App background (every screen)", Looks.app)
-            HorizontalDivider()
-            Text("Storage card chart", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Pie", "Bar", "Cylinder").forEach { name ->
-                    FilterChip(selected = chart == name, onClick = { chart = name; save() }, label = { Text(name) })
-                }
-            }
-            LookEditor("Storage card background", Looks.card)
-        }
-        return
-    }
 
     val kind = open
     if (kind != null) {
@@ -259,30 +234,21 @@ fun Dashboard(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onMenu) { Text("Menu") }
-            Text("Home", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-            TextButton({ styling = true }) { Text("Style") }
-            TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Customise") }
-        }
-        order.forEachIndexed { index, id ->
-            val shown = id !in hidden
-            if (id == "storage" && shown && !editing) {
+        if (HomeConfig.icon.isEmpty()) Icon(Icons.Rounded.Home, "Home", Modifier.size(40.dp))
+        else AsyncImage(java.io.File(HomeConfig.icon), "Home", Modifier.size(40.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+        HomeConfig.order.forEach { id ->
+            val shown = id !in HomeConfig.hidden
+            if (id == "storage" && shown) {
                 val stat = remember { StatFs(root.path) }
                 val total = stat.totalBytes
                 val used = total - stat.availableBytes
                 val sizes = Kind.entries.map { kind -> Triple(kind.label, kind.color, files[kind].orEmpty().sumOf { it.size }) }
                 val rows = sizes + Triple("Apps and other", Color(0xFF78909C), (used - sizes.sumOf { it.third }).coerceAtLeast(0))
                 val height = (LocalConfiguration.current.screenHeightDp * 0.32f).dp
-                Card(
-                    onClick = { onFolder(root.path) },
-                    modifier = Modifier.fillMaxWidth().height(height),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (Looks.card.active) 0.4f else 1f)),
-                ) {
+                HomeCard(id, Modifier.height(height).clickable { onFolder(root.path) }, { settingsFor = id }) {
                     Box(Modifier.fillMaxSize()) {
-                        if (Looks.card.active || Looks.card.blur > 0f) LookLayer(Looks.card, Modifier.matchParentSize(), Looks.app.image)
                         Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            StorageChart(chart, rows.map { it.second to it.third.toFloat() / total }, used.toFloat() / total, Modifier.weight(1f).fillMaxHeight())
+                            StorageChart(HomeConfig.chart, rows.map { it.second to it.third.toFloat() / total }, used.toFloat() / total, Modifier.weight(1f).fillMaxHeight())
                             Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("Free" to total - used, "Used" to used, "Total" to total).forEach { (label, size) ->
                                     Column {
@@ -305,14 +271,10 @@ fun Dashboard(
                         }
                     }
                 }
-            } else if (shown || editing) Card(Modifier.fillMaxWidth()) {
+            } else if (shown) HomeCard(id, Modifier, { settingsFor = id }) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(CARDS.first { it.first == id }.second, style = MaterialTheme.typography.titleMedium)
-                    if (editing) Row {
-                        TextButton({ move(index, index - 1) }) { Text("Up") }
-                        TextButton({ move(index, index + 1) }) { Text("Down") }
-                        TextButton({ hidden = if (shown) hidden + id else hidden - id; save() }) { Text(if (shown) "Hide" else "Show") }
-                    } else when (id) {
+                    Text(HOME_CARDS.first { it.first == id }.second.removeSuffix(" card"), style = MaterialTheme.typography.titleMedium)
+                    when (id) {
                         "categories" -> Kind.entries.chunked(3).forEach { line ->
                             Row {
                                 line.forEach { kind ->
@@ -333,6 +295,29 @@ fun Dashboard(
                         "tools" -> Tiles(2, listOf("Recycle bin" to onRecycleBin, "Settings" to onSettings))
                     }
                 }
+            }
+        }
+    }
+    settingsFor?.let { id ->
+        ModalBottomSheet(onDismissRequest = { settingsFor = null }) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) { CardSettings(id) }
+        }
+    }
+}
+
+@Composable
+private fun HomeCard(id: String, modifier: Modifier, onDots: () -> Unit, content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val look = Looks.of(context, id)
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (look.active) 0.4f else 1f)),
+    ) {
+        Box {
+            if (look.active || look.blur > 0f) LookLayer(look, Modifier.matchParentSize(), Looks.app.image)
+            content()
+            IconButton(onDots, Modifier.align(Alignment.TopEnd)) {
+                Icon(Icons.Rounded.MoreVert, "Card settings", tint = if (HomeConfig.dots == 0) MaterialTheme.colorScheme.onSurface else Color(HomeConfig.dots))
             }
         }
     }

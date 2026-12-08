@@ -48,7 +48,9 @@ class Look(private val key: String) {
 object Looks {
     val app = Look("app")
     val card = Look("card")
+    private val others = mutableMapOf<String, Look>()
     private var loaded = false
+    fun of(c: Context, id: String): Look = if (id == "storage") card else others.getOrPut(id) { Look("card_$id").also { it.load(c) } }
     fun load(c: Context) {
         if (loaded) return
         app.load(c)
@@ -92,6 +94,25 @@ private val SWATCHES = listOf(0, 0xFF101418, 0xFF1A237E, 0xFF004D40, 0xFF4A148C,
 @Composable
 fun LookEditor(title: String, look: Look) {
     val context = LocalContext.current
+    val pick = rememberImagePick { path ->
+        look.image = path
+        look.save(context)
+    }
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    Swatches(look.color) { value -> look.color = value; look.save(context) }
+    Row {
+        TextButton(pick) { Text("Choose image") }
+        TextButton({ look.image = ""; look.color = 0; look.blur = 0f; look.opacity = 1f; look.save(context) }) { Text("Reset") }
+    }
+    Text("Blur")
+    Slider(look.blur, { look.blur = it }, valueRange = 0f..40f, onValueChangeFinished = { look.save(context) })
+    Text("Opacity")
+    Slider(look.opacity, { look.opacity = it }, valueRange = 0.1f..1f, onValueChangeFinished = { look.save(context) })
+}
+
+@Composable
+private fun rememberImagePick(onPath: (String) -> Unit): () -> Unit {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -102,31 +123,108 @@ fun LookEditor(title: String, look: Look) {
                     file.path
                 }.getOrNull()
             }
-            if (path != null) {
-                look.image = path
-                look.save(context)
-            }
+            if (path != null) onPath(path)
         }
     }
-    Text(title, style = MaterialTheme.typography.titleMedium)
+    return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+@Composable
+private fun Swatches(selected: Int, onPick: (Int) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         SWATCHES.forEach { value ->
             Surface(
-                onClick = { look.color = value; look.save(context) },
+                onClick = { onPick(value) },
                 shape = CircleShape,
                 color = if (value == 0) MaterialTheme.colorScheme.surfaceVariant else Color(value),
                 modifier = Modifier.size(32.dp),
             ) {
-                Box(contentAlignment = Alignment.Center) { if (look.color == value) Text("✓", color = Color.Gray) }
+                Box(contentAlignment = Alignment.Center) { if (selected == value) Text("✓", color = Color.Gray) }
             }
         }
     }
-    Row {
-        TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Choose image") }
-        TextButton({ look.image = ""; look.color = 0; look.blur = 0f; look.opacity = 1f; look.save(context) }) { Text("Reset") }
+}
+
+val HOME_CARDS = listOf("storage" to "Storage card", "categories" to "Categories card", "folders" to "Folders card", "themes" to "Themes card", "tools" to "Tools card")
+
+object HomeConfig {
+    var order by mutableStateOf(HOME_CARDS.map { it.first })
+    var hidden by mutableStateOf(emptySet<String>())
+    var chart by mutableStateOf("Pie")
+    var dots by mutableStateOf(0)
+    var icon by mutableStateOf("")
+    private var loaded = false
+
+    private fun prefs(c: Context) = c.getSharedPreferences("dashboard", Context.MODE_PRIVATE)
+
+    fun load(c: Context) {
+        if (loaded) return
+        val p = prefs(c)
+        val saved = p.getString("order2", "").orEmpty().split(",").filter { id -> HOME_CARDS.any { it.first == id } }
+        order = saved + HOME_CARDS.map { it.first }.filter { it !in saved }
+        hidden = p.getStringSet("hidden2", emptySet()).orEmpty().toSet()
+        chart = p.getString("chart", "Pie") ?: "Pie"
+        dots = p.getInt("dots", 0)
+        icon = p.getString("icon", "").orEmpty()
+        loaded = true
     }
-    Text("Blur")
-    Slider(look.blur, { look.blur = it }, valueRange = 0f..40f, onValueChangeFinished = { look.save(context) })
-    Text("Opacity")
-    Slider(look.opacity, { look.opacity = it }, valueRange = 0.1f..1f, onValueChangeFinished = { look.save(context) })
+
+    fun save(c: Context) = prefs(c).edit().putString("order2", order.joinToString(",")).putStringSet("hidden2", hidden)
+        .putString("chart", chart).putInt("dots", dots).putString("icon", icon).apply()
+
+    fun move(c: Context, id: String, by: Int) {
+        val from = order.indexOf(id)
+        val to = from + by
+        if (from < 0 || to !in order.indices) return
+        order = order.toMutableList().apply { add(to, removeAt(from)) }
+        save(c)
+    }
+}
+
+@Composable
+fun CardSettings(id: String) {
+    val context = LocalContext.current
+    remember { HomeConfig.load(context); Looks.load(context) }
+    val shown = id !in HomeConfig.hidden
+    Text(HOME_CARDS.first { it.first == id }.second, style = MaterialTheme.typography.titleLarge)
+    Row {
+        TextButton({ HomeConfig.move(context, id, -1) }) { Text("Move up") }
+        TextButton({ HomeConfig.move(context, id, 1) }) { Text("Move down") }
+        if (id != "tools") TextButton({
+            HomeConfig.hidden = if (shown) HomeConfig.hidden + id else HomeConfig.hidden - id
+            HomeConfig.save(context)
+        }) { Text(if (shown) "Hide" else "Show") }
+    }
+    if (id == "storage") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Pie", "Bar", "Cylinder").forEach { name ->
+            FilterChip(selected = HomeConfig.chart == name, onClick = { HomeConfig.chart = name; HomeConfig.save(context) }, label = { Text(name) })
+        }
+    }
+    LookEditor("Background", Looks.of(context, id))
+}
+
+/** Everything under Settings, Look and feel, Home screen. */
+@Composable
+fun HomeSettings() {
+    val context = LocalContext.current
+    remember { HomeConfig.load(context); Looks.load(context) }
+    val pickIcon = rememberImagePick { path ->
+        HomeConfig.icon = path
+        HomeConfig.save(context)
+    }
+    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Home icon", style = MaterialTheme.typography.titleLarge)
+        Row {
+            TextButton(pickIcon) { Text("Load icon") }
+            TextButton({ HomeConfig.icon = ""; HomeConfig.save(context) }) { Text("Default") }
+        }
+        Text("Three-dot color", style = MaterialTheme.typography.titleLarge)
+        Swatches(HomeConfig.dots) { HomeConfig.dots = it; HomeConfig.save(context) }
+        HorizontalDivider()
+        LookEditor("App background (every screen)", Looks.app)
+        HOME_CARDS.forEach { (id, _) ->
+            HorizontalDivider()
+            CardSettings(id)
+        }
+    }
 }
