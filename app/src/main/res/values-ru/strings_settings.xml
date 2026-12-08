@@ -63,7 +63,6 @@
     <string name="settings_kw_selection_bar">панель выделенные настроить порядок</string>
     <string name="settings_kw_long_press">элемент меню быстрые кнопки настроить скрыть</string>
     <string name="settings_kw_start_in">запуск папка домашняя последняя открытая</string>
-    <string name="settings_kw_two_panes">две панели двухпанельный разделить</string>
     <string name="settings_kw_double_back">назад выход</string>
     <string name="settings_kw_icon_tap">выделение выбрать значок</string>
     <string name="settings_kw_screen_on_tasks">экран не гаснет копирование перемещение</string>
@@ -192,8 +191,6 @@
     <string name="settings_start_in">Открывать при запуске</string>
     <string name="settings_start_folder">Начальная папка</string>
     <string name="settings_not_set">Не задана</string>
-    <string name="settings_two_panes">Две панели</string>
-    <string name="settings_two_panes_summary">Две папки рядом</string>
     <string name="settings_group_gestures">Жесты</string>
     <string name="settings_double_back">Выход двойным нажатием «Назад»</string>
     <string name="settings_double_back_summary">Чтобы случайное нажатие «Назад» не закрывало Strata</string>

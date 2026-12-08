@@ -63,7 +63,6 @@
     <string name="settings_kw_selection_bar">工具栏 已选 自定义 排列</string>
     <string name="settings_kw_long_press">项目 菜单 快捷按钮 自定义 隐藏</string>
     <string name="settings_kw_start_in">启动 文件夹 主页 上次 打开</string>
-    <string name="settings_kw_two_panes">双窗格 分屏</string>
     <string name="settings_kw_double_back">返回 退出</string>
     <string name="settings_kw_icon_tap">选择 图标</string>
     <string name="settings_kw_screen_on_tasks">常亮 复制 移动</string>
@@ -192,8 +191,6 @@
     <string name="settings_start_in">启动位置</string>
     <string name="settings_start_folder">起始文件夹</string>
     <string name="settings_not_set">未设置</string>
-    <string name="settings_two_panes">双窗格</string>
-    <string name="settings_two_panes_summary">两个文件夹并排显示</string>
     <string name="settings_group_gestures">手势</string>
     <string name="settings_double_back">按两次返回键退出</string>
     <string name="settings_double_back_summary">避免误按一次返回键就关闭 Strata</string>

@@ -83,7 +83,6 @@ data class StrataSettings(
     val behavior: BehaviorPrefs = BehaviorPrefs(),
     val operations: OperationPrefs = OperationPrefs(),
     val security: SecurityPrefs = SecurityPrefs(),
-    val dualPanePreferred: Boolean = true,
     val trashByDefault: Boolean = true,
     val trashAutoCleanDays: Int = 0,
     val rootAccess: Boolean = false,
@@ -148,7 +147,6 @@ class SettingsRepository(private val context: Context) {
         val LOCK_DELAY = stringPreferencesKey("lock_delay")
         val VAULT_LOCK_DELAY = stringPreferencesKey("vault_lock_delay")
         val PERSIAN_CALENDAR = booleanPreferencesKey("persian_calendar")
-        val DUAL_PANE = booleanPreferencesKey("dual_pane")
         val TRASH_DEFAULT = booleanPreferencesKey("trash_by_default")
         val TRASH_CLEAN_DAYS = intPreferencesKey("trash_auto_clean_days")
         val ROOT_ACCESS = booleanPreferencesKey("root_access")
@@ -191,7 +189,7 @@ class SettingsRepository(private val context: Context) {
         val BOOLEANS = listOf(
             SORT_DESC, DIRS_FIRST, SHOW_HIDDEN, DYNAMIC, PURE_BLACK, COLORFUL_ICONS, HAPTICS, SOUNDS, SOUNDS_IN_SILENT, THUMBNAILS, APK_ICONS, SHOW_DATE,
             SHOW_SIZE, USE_24H, WRAP_NAMES, SHOW_EXTENSIONS, DOUBLE_BACK, ICON_SELECTS, KEEP_SCREEN_TASKS, KEEP_MTIME, SECURE_SCREEN,
-            DUAL_PANE, TRASH_DEFAULT, ROOT_ACCESS, SHIZUKU_ACCESS, VERIFY_BEFORE_INSTALL, INSTALL_WITH_ROOT, EDITOR_WRAP,
+            TRASH_DEFAULT, ROOT_ACCESS, SHIZUKU_ACCESS, VERIFY_BEFORE_INSTALL, INSTALL_WITH_ROOT, EDITOR_WRAP,
             EDITOR_LINE_NUMBERS, EDITOR_WHITESPACE, EDITOR_SYMBOL_BAR, EDITOR_AUTO_INDENT, EDITOR_AUTO_PAIRS, EDITOR_HIGHLIGHT_LINE,
             EDITOR_HIGHLIGHT_BRACKETS, EDITOR_PINCH_ZOOM, EDITOR_STICKY_SCROLL, EDITOR_INDENT_GUIDES, EDITOR_PIN_LINE_NUMBERS,
             EDITOR_CURSOR_ANIMATION, EDITOR_KEEP_SCREEN_ON, READER_KEEP_SCREEN, APP_LOCK, PERSIAN_CALENDAR,
@@ -262,7 +260,6 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setShowHidden(value: Boolean) = context.dataStore.edit { it[Keys.SHOW_HIDDEN] = value }
-    suspend fun setDualPanePreferred(value: Boolean) = context.dataStore.edit { it[Keys.DUAL_PANE] = value }
     suspend fun setTrashByDefault(value: Boolean) = context.dataStore.edit { it[Keys.TRASH_DEFAULT] = value }
     suspend fun setTrashAutoCleanDays(days: Int) = context.dataStore.edit { it[Keys.TRASH_CLEAN_DAYS] = days }
     suspend fun setRootAccess(value: Boolean) = context.dataStore.edit { it[Keys.ROOT_ACCESS] = value }
@@ -365,7 +362,6 @@ class SettingsRepository(private val context: Context) {
             behavior = readBehavior(p),
             operations = readOperations(p),
             security = readSecurity(p),
-            dualPanePreferred = p[Keys.DUAL_PANE] ?: true,
             trashByDefault = p[Keys.TRASH_DEFAULT] ?: true,
             trashAutoCleanDays = p[Keys.TRASH_CLEAN_DAYS] ?: 0,
             rootAccess = p[Keys.ROOT_ACCESS] ?: false,

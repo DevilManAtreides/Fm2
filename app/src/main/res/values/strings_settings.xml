@@ -64,7 +64,6 @@
     <string name="settings_kw_selection_bar">toolbar selected customize arrange</string>
     <string name="settings_kw_long_press">item menu quick buttons customize hide</string>
     <string name="settings_kw_start_in">start folder home last opened</string>
-    <string name="settings_kw_two_panes">dual pane split</string>
     <string name="settings_kw_double_back">back exit</string>
     <string name="settings_kw_icon_tap">selection select</string>
     <string name="settings_kw_screen_on_tasks">awake copy move</string>
@@ -193,8 +192,6 @@
     <string name="settings_start_in">Start in</string>
     <string name="settings_start_folder">Start folder</string>
     <string name="settings_not_set">Not set</string>
-    <string name="settings_two_panes">Two panes</string>
-    <string name="settings_two_panes_summary">Two folders side by side</string>
     <string name="settings_group_gestures">Gestures</string>
     <string name="settings_double_back">Press back twice to exit</string>
     <string name="settings_double_back_summary">So one stray back press doesn\'t close Strata</string>

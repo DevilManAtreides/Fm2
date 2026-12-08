@@ -63,7 +63,6 @@
     <string name="settings_kw_selection_bar">نوار ابزار انتخاب‌شده سفارشی چیدمان</string>
     <string name="settings_kw_long_press">مورد منو دکمه‌های سریع سفارشی پنهان</string>
     <string name="settings_kw_start_in">شروع پوشه خانه آخرین باز</string>
-    <string name="settings_kw_two_panes">دو پنل دوپنلی تقسیم</string>
     <string name="settings_kw_double_back">بازگشت خروج</string>
     <string name="settings_kw_icon_tap">انتخاب نماد</string>
     <string name="settings_kw_screen_on_tasks">بیدار روشن کپی انتقال</string>
@@ -192,8 +191,6 @@
     <string name="settings_start_in">شروع در</string>
     <string name="settings_start_folder">پوشه شروع</string>
     <string name="settings_not_set">تنظیم نشده</string>
-    <string name="settings_two_panes">دو پنل</string>
-    <string name="settings_two_panes_summary">دو پوشه کنار هم</string>
     <string name="settings_group_gestures">حرکات اشاره‌ای</string>
     <string name="settings_double_back">خروج با دو بار زدن «بازگشت»</string>
     <string name="settings_double_back_summary">تا یک بار زدن اتفاقی «بازگشت» Strata را نبندد</string>

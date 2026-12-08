@@ -26,7 +26,6 @@ import dev.cluvex.strata.core.sound.UiSounds
 import dev.cluvex.strata.core.util.Formatters
 import dev.cluvex.strata.feature.pdf.ReaderSource
 import dev.cluvex.strata.ui.AppShell
-import dev.cluvex.strata.ui.BootSplash
 import dev.cluvex.strata.ui.LocalSettings
 import dev.cluvex.strata.ui.LocalUiDensity
 import dev.cluvex.strata.ui.i18n.AndroidStrings
@@ -120,7 +119,6 @@ class MainActivity : FragmentActivity() {
             Formatters.solarHijri = settings.list.persianCalendar
             val scope = rememberCoroutineScope()
             StrataTheme(appearance = settings.appearance) {
-                BootSplash(skip = initial.security.appLock || incoming != null || incomingFile != null) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     CompositionLocalProvider(LocalUiDensity provides settings.uiDensity, LocalSettings provides settings) {
                         AppLockGate(onTurnOff = { scope.launch { settingsRepo.editSecurity { it.copy(appLock = false) } } }) {
@@ -135,7 +133,6 @@ class MainActivity : FragmentActivity() {
                             )
                         }
                     }
-                }
                 }
             }
         }

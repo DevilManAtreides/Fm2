@@ -178,28 +178,6 @@ fun StrataDrawerContent(
             .testTag("strata-drawer"),
     ) {
         Brand(reduced, Modifier.stagger())
-        StorageStrata(root, !closed, reduced, Modifier.stagger().padding(top = 16.dp)) { actions.onShortcut(root) }
-
-        SectionTitle(stringResource(R.string.drawer_places), Modifier.stagger())
-        val places = remember(root) {
-            listOf(
-                Place(R.string.drawer_downloads, Icons.Rounded.Download, "$root/Download", MaterialShapes.Arrow),
-                Place(R.string.drawer_images, Icons.Rounded.Image, "$root/Pictures", MaterialShapes.Flower),
-                Place(R.string.drawer_camera, Icons.Rounded.CameraAlt, "$root/DCIM", MaterialShapes.Cookie12Sided),
-                Place(R.string.drawer_movies, Icons.Rounded.Movie, "$root/Movies", MaterialShapes.Clover8Leaf),
-                Place(R.string.drawer_music, Icons.Rounded.Audiotrack, "$root/Music", MaterialShapes.SoftBurst),
-                Place(R.string.drawer_documents, Icons.Rounded.Description, "$root/Documents", MaterialShapes.Bun),
-            )
-        }
-        val palette = rememberPlacePalette(places.size)
-        places.chunked(3).forEachIndexed { row, three ->
-            Row(Modifier.fillMaxWidth().stagger().padding(top = if (row == 0) 0.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                three.forEachIndexed { i, place ->
-                    val colors = palette[row * 3 + i]
-                    PlaceTile(place, colors.first, colors.second, reduced, Modifier.weight(1f)) { actions.onShortcut(place.folder) }
-                }
-            }
-        }
 
         if (bookmarks.isNotEmpty()) {
             SectionTitle(stringResource(R.string.common_bookmarks), Modifier.stagger())
@@ -274,7 +252,6 @@ private fun Brand(reduced: Boolean, modifier: Modifier) {
         StrataMark(reduced, Modifier.size(40.dp))
         Column(Modifier.padding(start = 12.dp)) {
             Text("Strata", style = MaterialTheme.typography.headlineSmallEmphasized, color = colors.onSurface)
-            Text(stringResource(R.string.drawer_tagline), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
         }
     }
 }

@@ -1,5 +1,9 @@
+@file:OptIn(ExperimentalFoundationApi::class)
+
 package dev.cluvex.strata.feature.explorer.components
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import dev.cluvex.strata.ui.isolated
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -70,8 +74,6 @@ import dev.cluvex.strata.core.model.ListPrefs
 import dev.cluvex.strata.core.util.FileKind
 import dev.cluvex.strata.core.util.FileKinds
 import dev.cluvex.strata.core.util.Formatters
-import dev.cluvex.strata.feature.explorer.dnd.DropLook
-import dev.cluvex.strata.feature.explorer.dnd.fileGestures
 import dev.cluvex.strata.ui.LocalSettings
 import dev.cluvex.strata.ui.LocalUiDensity
 import dev.cluvex.strata.ui.theme.KindPalette
@@ -90,8 +92,6 @@ fun FileRow(
     onIconClick: () -> Unit,
     modifier: Modifier = Modifier,
     flashPulses: Int = FLASH_PULSES,
-    drop: DropLook = DropLook.NONE,
-    onDragStart: ((Offset, PointerId) -> Boolean)? = null,
 ) {
     val motion = MaterialTheme.motionScheme
     val colors = MaterialTheme.colorScheme
@@ -104,25 +104,21 @@ fun FileRow(
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, motion.fastSpatialSpec(), label = "press")
     val background by animateColorAsState(
         when {
-            drop.hovered -> colors.primaryContainer.copy(alpha = 0.6f)
             selected -> colors.secondaryContainer
             else -> Color.Transparent
         },
         motion.defaultEffectsSpec(),
         label = "rowBg",
     )
-    val ghostAlpha by animateFloatAsState(if (drop.ghosted) 0.36f else 1f, motion.defaultEffectsSpec(), label = "rowGhost")
     val flash = rememberFlash(flashKey, flashPulses)
     val flashColor = colors.primary.copy(alpha = 0.32f)
 
     Row(
         modifier
-            .then(drop.spot)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = ghostAlpha
             }
             .clip(MaterialTheme.shapes.medium)
             .background(background)
@@ -130,7 +126,7 @@ fun FileRow(
                 val a = flash.value
                 if (a > 0f) drawRect(flashColor, alpha = a)
             }
-            .fileGestures(interaction, onClick, onLongClick, onDragStart)
+            .combinedClickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = density.rowPadDp.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -188,8 +184,6 @@ fun FileTile(
     onIconClick: () -> Unit,
     modifier: Modifier = Modifier,
     flashPulses: Int = FLASH_PULSES,
-    drop: DropLook = DropLook.NONE,
-    onDragStart: ((Offset, PointerId) -> Boolean)? = null,
 ) {
     val motion = MaterialTheme.motionScheme
     val colors = MaterialTheme.colorScheme
@@ -200,26 +194,22 @@ fun FileTile(
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, motion.fastSpatialSpec(), label = "press")
     val background by animateColorAsState(
         when {
-            drop.hovered -> colors.primaryContainer
             selected -> colors.secondaryContainer
             else -> colors.surfaceContainerLow
         },
         motion.defaultEffectsSpec(),
         label = "tileBg",
     )
-    val ghostAlpha by animateFloatAsState(if (drop.ghosted) 0.36f else 1f, motion.defaultEffectsSpec(), label = "tileGhost")
     val flash = rememberFlash(flashKey, flashPulses)
     val flashColor = colors.primary.copy(alpha = 0.32f)
     val shape = settings.appearance.iconShape.toShape()
     val kind = FileKinds.of(item)
     Column(
         modifier
-            .then(drop.spot)
             .fillMaxWidth()
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = ghostAlpha
             }
             .clip(MaterialTheme.shapes.large)
             .background(background)
@@ -227,7 +217,7 @@ fun FileTile(
                 val a = flash.value
                 if (a > 0f) drawRect(flashColor, alpha = a)
             }
-            .fileGestures(interaction, onClick, onLongClick, onDragStart)
+            .combinedClickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onLongClick = onLongClick, onClick = onClick)
             .padding(6.dp)
             .testTag("file-tile"),
         horizontalAlignment = Alignment.CenterHorizontally,

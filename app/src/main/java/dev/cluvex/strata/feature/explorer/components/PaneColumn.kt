@@ -84,18 +84,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.cluvex.strata.R
-import dev.cluvex.strata.core.fs.DropKind
-import dev.cluvex.strata.core.fs.DropRules
 import dev.cluvex.strata.core.model.FileItem
 import dev.cluvex.strata.core.model.ViewMode
 import dev.cluvex.strata.feature.explorer.Pane
-import dev.cluvex.strata.feature.explorer.dnd.DragSession
-import dev.cluvex.strata.feature.explorer.dnd.DropLook
-import dev.cluvex.strata.feature.explorer.dnd.FileDragState
-import dev.cluvex.strata.feature.explorer.dnd.LocalFileDrag
-import dev.cluvex.strata.feature.explorer.dnd.PaneScroller
-import dev.cluvex.strata.feature.explorer.dnd.dropAnchor
-import dev.cluvex.strata.feature.explorer.dnd.dropSpot
 import dev.cluvex.strata.ui.LocalSettings
 import dev.cluvex.strata.core.remote.RemoteUri
 import dev.cluvex.strata.feature.explorer.NavDirection
@@ -140,27 +131,10 @@ fun PaneColumn(
     val motion = MaterialTheme.motionScheme
     val activate by rememberUpdatedState(onActivate)
     val scrollMemory = remember { HashMap<String, Pair<Int, Int>>() }
-    val drag = LocalFileDrag.current
-    val paneKey = "pane:${pane.ordinal}"
-    val paneHover = drag?.hover?.key == paneKey
-    val paneGlow by animateFloatAsState(if (paneHover) 1f else 0f, motion.defaultSpatialSpec(), label = "paneGlow")
-    val glowColor = MaterialTheme.colorScheme.primary
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     Box(
-        modifier
-            .dropSpot(drag, paneKey, state.path, DropKind.PANE, pane.ordinal)
-            .drawWithContent {
-                drawContent()
-                if (paneGlow > 0.01f) {
-                    drawRoundRect(
-                        color = glowColor,
-                        alpha = paneGlow,
-                        cornerRadius = CornerRadius(22.dp.toPx()),
-                        style = Stroke(width = 2.5.dp.toPx()),
-                    )
-                }
-            },
+        modifier,
     ) {
     Column(
         Modifier.fillMaxSize().pointerInput(Unit) {
@@ -219,22 +193,6 @@ fun PaneColumn(
                 onToggleSelect = onToggleSelect,
                 onItemMenu = onItemMenu,
                 pane = pane,
-                drag = drag,
-            )
-        }
-    }
-    AnimatedVisibility(
-        visible = paneHover,
-        enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.7f) + fadeIn(motion.fastEffectsSpec()),
-        exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.7f) + fadeOut(motion.fastEffectsSpec()),
-        modifier = Modifier.align(Alignment.TopCenter).padding(top = 58.dp),
-    ) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp) {
-            Text(
-                stringResource(R.string.explorer_move_here),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
     }
@@ -262,10 +220,9 @@ private fun FolderList(
     onToggleSelect: (FileItem) -> Unit,
     onItemMenu: (FileItem) -> Unit,
     pane: Pane,
-    drag: FileDragState?,
 ) {
     if (LocalSettings.current.list.viewMode == ViewMode.GRID) {
-        FolderGrid(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane, drag)
+        FolderGrid(folder, selected, scrollMemory, refreshing, onRefresh, onUp, onOpen, onToggleSelect, onItemMenu, pane)
         return
     }
     val motion = MaterialTheme.motionScheme
@@ -320,21 +277,16 @@ private fun FolderList(
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),
     ) {
-    val links = rememberDragLinks(drag, pane, folder, selected)
-    DisposableEffect(drag, listState) {
-        onDispose { if (drag?.scrollers?.get(pane.ordinal)?.owner === listState) drag.scrollers.remove(pane.ordinal) }
-    }
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .then(if (drag != null) Modifier.onGloballyPositioned { drag.scrollers[pane.ordinal] = PaneScroller(it.boundsInRoot(), listState) { d -> listState.scrollBy(d) } } else Modifier),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         if (hasParent) {
             item(key = PARENT_KEY, contentType = PARENT_KEY) {
-                ParentRow(onClick = onUp, look = links.parent())
+                ParentRow(onClick = onUp)
             }
         }
         if (folder.items.isEmpty()) {
@@ -355,8 +307,6 @@ private fun FolderList(
                     placementSpec = motion.defaultSpatialSpec(),
                     fadeOutSpec = motion.fastEffectsSpec(),
                 ),
-                drop = links.look(item),
-                onDragStart = links.start(item),
             )
         }
     }
@@ -376,7 +326,6 @@ private fun FolderGrid(
     onToggleSelect: (FileItem) -> Unit,
     onItemMenu: (FileItem) -> Unit,
     pane: Pane,
-    drag: FileDragState?,
 ) {
     val motion = MaterialTheme.motionScheme
     val hasParent = folder.path != "/"
@@ -418,10 +367,6 @@ private fun FolderGrid(
         }
     }
     val selecting = selected.isNotEmpty()
-    val links = rememberDragLinks(drag, pane, folder, selected)
-    DisposableEffect(drag, gridState) {
-        onDispose { if (drag?.scrollers?.get(pane.ordinal)?.owner === gridState) drag.scrollers.remove(pane.ordinal) }
-    }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 92.dp),
@@ -429,13 +374,12 @@ private fun FolderGrid(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("file-grid")
-                .then(if (drag != null) Modifier.onGloballyPositioned { drag.scrollers[pane.ordinal] = PaneScroller(it.boundsInRoot(), gridState) { d -> gridState.scrollBy(d) } } else Modifier),
             contentPadding = PaddingValues(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (hasParent) {
-                item(key = PARENT_KEY, contentType = PARENT_KEY) { ParentTile(onClick = onUp, look = links.parent()) }
+                item(key = PARENT_KEY, contentType = PARENT_KEY) { ParentTile(onClick = onUp) }
             }
             if (folder.items.isEmpty()) {
                 item(key = "empty", contentType = "empty", span = { GridItemSpan(maxLineSpan) }) { EmptyFolder(folder.error) }
@@ -456,8 +400,6 @@ private fun FolderGrid(
                         placementSpec = motion.defaultSpatialSpec(),
                         fadeOutSpec = motion.fastEffectsSpec(),
                     ),
-                    drop = links.look(item),
-                    onDragStart = links.start(item),
                 )
             }
         }
@@ -465,14 +407,13 @@ private fun FolderGrid(
 }
 
 @Composable
-private fun ParentTile(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
+private fun ParentTile(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(
         Modifier
-            .then(look.spot)
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(if (look.hovered) colors.primaryContainer else colors.surfaceContainerLow)
+            .background(colors.surfaceContainerLow)
             .clickable(onClickLabel = stringResource(R.string.explorer_parent_folder), onClick = onClick)
             .padding(6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -487,14 +428,13 @@ private fun ParentTile(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
 }
 
 @Composable
-private fun ParentRow(onClick: () -> Unit, look: DropLook = DropLook.NONE) {
+private fun ParentRow(onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier
-            .then(look.spot)
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (look.hovered) colors.primaryContainer.copy(alpha = 0.6f) else Color.Transparent)
+            .background(Color.Transparent)
             .clickable(onClickLabel = stringResource(R.string.explorer_parent_folder), onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -605,57 +545,3 @@ private fun EmptyFolder(error: String?) {
         ExpressiveEmptyState(stringResource(R.string.explorer_empty_folder), modifier, art = Art.EMPTY_FOLDER, maxHero = 148.dp)
     }
 }
-
-private class DragLinks(val drag: FileDragState?, val pane: Pane, val folder: FolderPage, val selected: Set<String>) {
-    private val paths = drag?.paths ?: emptySet()
-    private val hoverKey = drag?.hover?.key
-    private val gulp = drag?.gulp
-
-    @Composable
-    fun look(item: FileItem): DropLook {
-        val d = drag ?: return DropLook.NONE
-        val key = "${pane.ordinal}:${item.path}"
-        val target = item.isDirectory
-        return DropLook(
-            hovered = target && hoverKey == key,
-            ghosted = item.path in paths,
-            gulp = if (gulp?.first == key) gulp.second else 0,
-            onSpringOpen = if (target) {
-                { d.spots[key]?.let(d::spring) }
-            } else {
-                null
-            },
-            spot = if (target) Modifier.dropSpot(d, key, item.path, DropKind.FOLDER, pane.ordinal) else Modifier,
-            anchor = if (target) Modifier.dropAnchor(d, key) else Modifier,
-        )
-    }
-
-    @Composable
-    fun parent(): DropLook {
-        val d = drag ?: return DropLook.NONE
-        val dir = DropRules.parentOf(folder.path)
-        if (!dir.startsWith("/") && !RemoteUri.isRemote(dir)) return DropLook.NONE
-        val key = "${pane.ordinal}:.."
-        return DropLook(
-            hovered = hoverKey == key,
-            ghosted = false,
-            gulp = if (gulp?.first == key) gulp.second else 0,
-            onSpringOpen = null,
-            spot = Modifier.dropSpot(d, key, dir, DropKind.PARENT, pane.ordinal),
-            anchor = Modifier.dropAnchor(d, key),
-        )
-    }
-
-    fun start(item: FileItem): ((Offset, PointerId) -> Boolean)? {
-        val d = drag ?: return null
-        return { at, id ->
-            val items = if (item.path in selected) folder.items.filter { it.path in selected } else listOf(item)
-            d.begin(DragSession(pane, items, item, id, Rect(at, at)), at)
-            true
-        }
-    }
-}
-
-@Composable
-private fun rememberDragLinks(drag: FileDragState?, pane: Pane, folder: FolderPage, selected: Set<String>): DragLinks =
-    DragLinks(drag, pane, folder, selected)
