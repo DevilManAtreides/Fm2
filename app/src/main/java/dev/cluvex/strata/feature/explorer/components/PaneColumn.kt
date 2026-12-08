@@ -280,7 +280,7 @@ private fun FolderList(
     LazyColumn(
         state = listState,
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -373,7 +373,7 @@ private fun FolderGrid(
             state = gridState,
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("file-grid")
+                .testTag("file-grid"),
             contentPadding = PaddingValues(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
