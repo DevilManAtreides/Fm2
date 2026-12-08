@@ -368,6 +368,18 @@ fun AppShell(
             }
         },
     ) {
+        var home by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(incoming == null && incomingFile == null) }
+        // Navigating from the drawer while on Home should reveal the files
+        androidx.compose.runtime.LaunchedEffect(home) {
+            if (home) {
+                kotlinx.coroutines.delay(1500)
+                var first: String? = null
+                vm.state.collect { state ->
+                    val path = state.activePane.path
+                    if (first == null) first = path else if (path != first) home = false
+                }
+            }
+        }
         Box(Modifier.fillMaxSize()) {
             Box(if (route != Route.Files) Modifier.clearAndSetSemantics { } else Modifier) {
                 ExplorerScreen(
@@ -379,9 +391,21 @@ fun AppShell(
                     onOpenSearch = { stack.push(Route.Search(it)) },
                     onOpenDrawer = { scope.launch { drawerState.open() } },
                     onCustomize = { tab -> stack.push(Route.Customize(tab)) },
-                    drawerOpen = drawerState.isOpen || route != Route.Files,
+                    drawerOpen = drawerState.isOpen || route != Route.Files || home,
+                    onHome = { home = true },
                     appSnackbar = snackbar.takeIf { route != Route.Files },
                 )
+            }
+            if (home) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Dashboard(
+                        onFolder = { path -> vm.openPath(vm.state.value.active, path); home = false },
+                        onMenu = { scope.launch { drawerState.open() } },
+                        onRecycleBin = { stack.push(Route.RecycleBin) },
+                        onSettings = { stack.push(Route.Settings) },
+                        onTheme = { change -> scope.launch { settingsRepo.editAppearance(change) } },
+                    )
+                }
             }
             AnimatedContent(
                 targetState = stack.top,

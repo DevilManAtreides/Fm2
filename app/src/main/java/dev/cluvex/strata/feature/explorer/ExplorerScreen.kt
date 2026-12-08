@@ -149,6 +149,7 @@ fun ExplorerScreen(
     onOpenSearch: (String) -> Unit,
     onOpenDrawer: () -> Unit,
     onCustomize: (ToolbarTab) -> Unit = {},
+    onHome: () -> Unit = {},
     drawerOpen: Boolean = false,
     appSnackbar: SnackbarHostState? = null,
 ) {
@@ -183,16 +184,7 @@ fun ExplorerScreen(
             pane.hasSelection -> vm.clearSelection(ui.active)
             ui.searchActive -> vm.setSearchActive(false)
             pane.path != rootPath && pane.path != "/" -> vm.navigateUp(ui.active)
-            !ui.settings.behavior.doubleBackToExit -> (context as? Activity)?.finish()
-            else -> {
-                val now = SystemClock.uptimeMillis()
-                if (now - lastBackPress < 2000) {
-                    (context as? Activity)?.finish()
-                } else {
-                    lastBackPress = now
-                    scope.launch { snackbar.showSnackbar(tr(R.string.explorer_press_back_again)) }
-                }
-            }
+            else -> onHome()
         }
     }
 
@@ -279,6 +271,7 @@ fun ExplorerScreen(
                             IconButton(onClick = { overflow = true }) { Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.explorer_options)) }
                             DropdownMenu(expanded = overflow, onDismissRequest = { overflow = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.common_refresh)) }, onClick = { overflow = false; vm.refreshAll() })
+                                DropdownMenuItem(text = { Text("Home") }, onClick = { overflow = false; onHome() })
                                 if (dev.cluvex.strata.debug.DebugLog.enabled(context)) {
                                     DropdownMenuItem(text = { Text("Debug log") }, onClick = { overflow = false; context.startActivity(android.content.Intent(context, dev.cluvex.strata.debug.LogActivity::class.java)) })
                                 }
