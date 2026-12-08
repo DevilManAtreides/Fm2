@@ -12,7 +12,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -64,13 +69,70 @@ fun LookLayer(look: Look, modifier: Modifier, fallbackImage: String = "") {
     val image = look.image.ifEmpty { fallbackImage }
     Box(modifier) {
         if (look.color != 0) Box(Modifier.matchParentSize().background(Color(look.color).copy(alpha = look.opacity)))
-        if (image.isNotEmpty()) AsyncImage(
-            model = File(image),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alpha = if (look.color != 0) 0.65f else look.opacity,
-            modifier = Modifier.matchParentSize().blur(look.blur.dp),
-        )
+        if (image.isNotEmpty()) {
+            val alpha = if (look.color != 0) 0.65f else look.opacity
+            val radius = look.blur.toInt()
+            if (radius == 0) {
+                AsyncImage(File(image), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = alpha)
+            } else {
+                // Blurred once in the background and reused, so drawing a frame costs the same as a plain image
+                val blurred by produceState(BlurCache.get("$image:$radius"), image, radius) {
+                    delay(150)
+                    value = withContext(Dispatchers.Default) { BlurCache.load(image, radius) }
+                }
+                blurred?.let { Image(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop, alpha = alpha) }
+            }
+        }
+    }
+}
+
+private object BlurCache {
+    private val cache = android.util.LruCache<String, ImageBitmap>(6)
+    fun get(key: String): ImageBitmap? = cache.get(key)
+
+    fun load(path: String, radius: Int): ImageBitmap? = get("$path:$radius") ?: runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 640) sample *= 2
+        val source = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })!!
+        val w = source.width
+        val h = source.height
+        var from = IntArray(w * h)
+        var to = IntArray(w * h)
+        source.getPixels(from, 0, w, 0, 0, w, h)
+        val r = (radius / 3).coerceAtLeast(1)
+        // Three box passes in each direction look like a Gaussian blur
+        repeat(3) {
+            pass(from, to, h, w, w, 1, r)
+            pass(to, from, w, h, 1, w, r)
+        }
+        Bitmap.createBitmap(from, w, h, Bitmap.Config.ARGB_8888).asImageBitmap().also { cache.put("$path:$radius", it) }
+    }.getOrNull()
+
+    private fun pass(src: IntArray, dst: IntArray, lines: Int, length: Int, lineStep: Int, step: Int, r: Int) {
+        val span = r * 2 + 1
+        for (line in 0 until lines) {
+            val start = line * lineStep
+            var red = 0
+            var green = 0
+            var blue = 0
+            fun at(i: Int) = src[start + i.coerceIn(0, length - 1) * step]
+            for (i in -r..r) {
+                val p = at(i)
+                red += p shr 16 and 255
+                green += p shr 8 and 255
+                blue += p and 255
+            }
+            for (i in 0 until length) {
+                dst[start + i * step] = (255 shl 24) or (red / span shl 16) or (green / span shl 8) or (blue / span)
+                val add = at(i + r + 1)
+                val drop = at(i - r)
+                red += (add shr 16 and 255) - (drop shr 16 and 255)
+                green += (add shr 8 and 255) - (drop shr 8 and 255)
+                blue += (add and 255) - (drop and 255)
+            }
+        }
     }
 }
 

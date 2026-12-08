@@ -1,6 +1,7 @@
 package dev.cluvex.strata.ui
 
 import android.content.Context
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -127,7 +128,7 @@ private fun StorageChart(style: String, target: List<Pair<Color, Float>>, used: 
     val track = MaterialTheme.colorScheme.surfaceVariant
     val liquid = MaterialTheme.colorScheme.primary
     Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
+        Canvas(Modifier.fillMaxSize().graphicsLayer()) {
             val g = grow.value
             when (style) {
                 "Pie" -> {

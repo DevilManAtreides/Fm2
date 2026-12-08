@@ -1,5 +1,6 @@
 package dev.cluvex.strata.ui
 
+import androidx.compose.ui.draw.drawWithContent
 import android.app.Application
 import android.net.Uri
 import android.os.Environment
@@ -382,6 +383,8 @@ fun AppShell(
         }
         Box(Modifier.fillMaxSize()) {
             Box(if (route != Route.Files) Modifier.clearAndSetSemantics { } else Modifier) {
+                // Home covers the file browser, so skip drawing it underneath
+                Box(Modifier.drawWithContent { if (!home) drawContent() }) {
                 Backdrop {
                 ExplorerScreen(
                     vm = vm,
@@ -396,6 +399,7 @@ fun AppShell(
                     onHome = { home = true },
                     appSnackbar = snackbar.takeIf { route != Route.Files },
                 )
+                }
                 }
             }
             if (home) {
