@@ -382,6 +382,7 @@ fun AppShell(
         }
         Box(Modifier.fillMaxSize()) {
             Box(if (route != Route.Files) Modifier.clearAndSetSemantics { } else Modifier) {
+                Backdrop {
                 ExplorerScreen(
                     vm = vm,
                     onOpenFile = { openFile(it) },
@@ -395,9 +396,11 @@ fun AppShell(
                     onHome = { home = true },
                     appSnackbar = snackbar.takeIf { route != Route.Files },
                 )
+                }
             }
             if (home) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Backdrop {
                     Dashboard(
                         onFolder = { path -> vm.openPath(vm.state.value.active, path); home = false },
                         onMenu = { scope.launch { drawerState.open() } },
@@ -405,6 +408,7 @@ fun AppShell(
                         onSettings = { stack.push(Route.Settings) },
                         onTheme = { change -> scope.launch { settingsRepo.editAppearance(change) } },
                     )
+                    }
                 }
             }
             AnimatedContent(
@@ -433,7 +437,7 @@ fun AppShell(
                     saveable.SaveableStateProvider(entry.key) {
                         CompositionLocalProvider(LocalViewModelStoreOwner provides entry) {
                             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                                Screen(entry.route, settings, settingsRepo, vm, actions)
+                                Backdrop { Screen(entry.route, settings, settingsRepo, vm, actions) }
                             }
                         }
                     }

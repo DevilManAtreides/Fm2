@@ -1,6 +1,14 @@
 package dev.cluvex.strata.ui
 
 import android.content.Context
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.platform.LocalConfiguration
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -104,19 +112,20 @@ private fun scan(context: Context): Map<Kind, List<Entry>> {
 }
 
 @Composable
-private fun StorageChart(style: String, parts: List<Pair<Color, Float>>, used: Float) {
+private fun StorageChart(style: String, target: List<Pair<Color, Float>>, used: Float, modifier: Modifier) {
+    val parts = target.map { (color, share) -> color to animateFloatAsState(share, spring(stiffness = Spring.StiffnessVeryLow), label = "share").value }
     val grow = remember(style) { Animatable(0f) }
-    LaunchedEffect(style) { grow.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
-    val wave by rememberInfiniteTransition(label = "wave").animateFloat(0f, 6.2832f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "phase")
+    LaunchedEffect(style) { grow.animateTo(1f, tween(1600, easing = FastOutSlowInEasing)) }
+    val wave = if (style == "Cylinder") rememberInfiniteTransition(label = "wave").animateFloat(0f, 6.2832f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "phase") else null
     val track = MaterialTheme.colorScheme.surfaceVariant
     val liquid = MaterialTheme.colorScheme.primary
-    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val g = grow.value
             when (style) {
                 "Pie" -> {
-                    val d = size.height - 24.dp.toPx()
-                    val at = Offset((size.width - d) / 2, 12.dp.toPx())
+                    val d = minOf(size.width, size.height) - 22.dp.toPx()
+                    val at = Offset((size.width - d) / 2, (size.height - d) / 2)
                     val ring = Stroke(22.dp.toPx())
                     drawArc(track, 0f, 360f, false, at, Size(d, d), style = ring)
                     var start = -90f
@@ -137,7 +146,7 @@ private fun StorageChart(style: String, parts: List<Pair<Color, Float>>, used: F
                     }
                 }
                 else -> {
-                    val w = 110.dp.toPx()
+                    val w = minOf(110.dp.toPx(), size.width * 0.8f)
                     val lid = 28.dp.toPx()
                     val left = (size.width - w) / 2
                     val bottom = size.height - lid / 2
@@ -146,7 +155,7 @@ private fun StorageChart(style: String, parts: List<Pair<Color, Float>>, used: F
                     drawOval(track, Offset(left, bottom - lid / 2), Size(w, lid))
                     val water = Path().apply {
                         moveTo(left, level)
-                        for (step in 0..24) lineTo(left + w * step / 24, level + sin(wave + step / 4f) * 5.dp.toPx())
+                        for (step in 0..24) lineTo(left + w * step / 24, level + sin((wave?.value ?: 0f) + step / 4f) * 5.dp.toPx())
                         lineTo(left + w, bottom)
                         lineTo(left, bottom)
                         close()
@@ -158,7 +167,7 @@ private fun StorageChart(style: String, parts: List<Pair<Color, Float>>, used: F
                 }
             }
         }
-        if (style == "Pie") Text("${(used * 100).toInt()}% used", style = MaterialTheme.typography.titleLarge)
+        if (style == "Pie") Text("${(used * 100).toInt()}% used", style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -193,6 +202,7 @@ fun Dashboard(
     var hidden by remember { mutableStateOf(prefs.getStringSet("hidden2", emptySet()).orEmpty().toSet()) }
     var chart by remember { mutableStateOf(prefs.getString("chart", "Pie") ?: "Pie") }
     var editing by remember { mutableStateOf(false) }
+    var styling by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Kind?>(null) }
     val files by produceState(lastScan) {
         value = withContext(Dispatchers.IO) { runCatching { scan(context) }.getOrDefault(lastScan) }
@@ -206,6 +216,26 @@ fun Dashboard(
     }
     fun bytes(n: Long) = Formatter.formatFileSize(context, n)
     val root = Environment.getExternalStorageDirectory()
+
+    if (styling) {
+        BackHandler { styling = false }
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextButton({ styling = false }) { Text("Back  •  Home settings") }
+            LookEditor("App background (every screen)", Looks.app)
+            HorizontalDivider()
+            Text("Storage card chart", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Pie", "Bar", "Cylinder").forEach { name ->
+                    FilterChip(selected = chart == name, onClick = { chart = name; save() }, label = { Text(name) })
+                }
+            }
+            LookEditor("Storage card background", Looks.card)
+        }
+        return
+    }
 
     val kind = open
     if (kind != null) {
@@ -232,11 +262,50 @@ fun Dashboard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onMenu) { Text("Menu") }
             Text("Home", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+            TextButton({ styling = true }) { Text("Style") }
             TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Customise") }
         }
         order.forEachIndexed { index, id ->
             val shown = id !in hidden
-            if (shown || editing) Card(Modifier.fillMaxWidth()) {
+            if (id == "storage" && shown && !editing) {
+                val stat = remember { StatFs(root.path) }
+                val total = stat.totalBytes
+                val used = total - stat.availableBytes
+                val sizes = Kind.entries.map { kind -> Triple(kind.label, kind.color, files[kind].orEmpty().sumOf { it.size }) }
+                val rows = sizes + Triple("Apps and other", Color(0xFF78909C), (used - sizes.sumOf { it.third }).coerceAtLeast(0))
+                val height = (LocalConfiguration.current.screenHeightDp * 0.32f).dp
+                Card(
+                    onClick = { onFolder(root.path) },
+                    modifier = Modifier.fillMaxWidth().height(height),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (Looks.card.active) 0.4f else 1f)),
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        if (Looks.card.active || Looks.card.blur > 0f) LookLayer(Looks.card, Modifier.matchParentSize(), Looks.app.image)
+                        Row(Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            StorageChart(chart, rows.map { it.second to it.third.toFloat() / total }, used.toFloat() / total, Modifier.weight(1f).fillMaxHeight())
+                            Column(Modifier.weight(1f).padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Free" to total - used, "Used" to used, "Total" to total).forEach { (label, size) ->
+                                    Column {
+                                        Text(label, style = MaterialTheme.typography.labelMedium)
+                                        Text(bytes(size), style = MaterialTheme.typography.titleLarge)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { (label, color, size) ->
+                        Card {
+                            Column(Modifier.padding(10.dp)) {
+                                Box(Modifier.size(10.dp).background(color, CircleShape))
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                                Text(bytes(size), style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
+                    }
+                }
+            } else if (shown || editing) Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(CARDS.first { it.first == id }.second, style = MaterialTheme.typography.titleMedium)
                     if (editing) Row {
@@ -244,29 +313,6 @@ fun Dashboard(
                         TextButton({ move(index, index + 1) }) { Text("Down") }
                         TextButton({ hidden = if (shown) hidden + id else hidden - id; save() }) { Text(if (shown) "Hide" else "Show") }
                     } else when (id) {
-                        "storage" -> {
-                            val stat = remember { StatFs(root.path) }
-                            val total = stat.totalBytes
-                            val used = total - stat.availableBytes
-                            val sizes = Kind.entries.map { kind -> kind to files[kind].orEmpty().sumOf { it.size } }
-                            val other = (used - sizes.sumOf { it.second }).coerceAtLeast(0)
-                            val rows = sizes.map { Triple(it.first.label, it.first.color, it.second) } + Triple("Other and system", Color(0xFF78909C), other)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("Pie", "Bar", "Cylinder").forEach { name ->
-                                    FilterChip(selected = chart == name, onClick = { chart = name; save() }, label = { Text(name) })
-                                }
-                            }
-                            StorageChart(chart, rows.map { it.second to it.third.toFloat() / total }, used.toFloat() / total)
-                            Text("${bytes(used)} used  •  ${bytes(total - used)} free  •  ${bytes(total)} total")
-                            rows.forEach { (label, color, size) ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(Modifier.size(10.dp).background(color, CircleShape))
-                                    Text(label, Modifier.weight(1f).padding(start = 8.dp))
-                                    Text(bytes(size))
-                                }
-                            }
-                            Button({ onFolder(root.path) }, Modifier.fillMaxWidth()) { Text("Browse files") }
-                        }
                         "categories" -> Kind.entries.chunked(3).forEach { line ->
                             Row {
                                 line.forEach { kind ->
