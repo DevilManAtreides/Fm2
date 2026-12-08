@@ -1,6 +1,46 @@
 package dev.cluvex.strata.ui
 
 import android.content.Context
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.os.Environment
 import android.os.StatFs
 import android.text.format.Formatter
@@ -16,7 +56,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,7 +73,94 @@ import dev.cluvex.strata.core.model.CornerStyle
 import dev.cluvex.strata.core.model.ThemeMode
 import dev.cluvex.strata.core.model.ThemeStyle
 
-private val CARDS = listOf("folders" to "Folders", "tools" to "Tools", "themes" to "Themes", "storage" to "Storage")
+private val CARDS = listOf("storage" to "Storage", "categories" to "Categories", "folders" to "Folders", "themes" to "Themes", "tools" to "Tools")
+
+private enum class Kind(val label: String, val icon: ImageVector, val color: Color, val extensions: Set<String>) {
+    IMAGES("Images", Icons.Rounded.Image, Color(0xFF42A5F5), setOf("jpg", "jpeg", "png", "gif", "webp", "heic", "bmp")),
+    VIDEOS("Videos", Icons.Rounded.Movie, Color(0xFFEF5350), setOf("mp4", "mkv", "webm", "avi", "mov", "3gp")),
+    AUDIO("Audio", Icons.Rounded.MusicNote, Color(0xFFAB47BC), setOf("mp3", "m4a", "ogg", "wav", "flac", "aac", "opus")),
+    DOCUMENTS("Documents", Icons.Rounded.Description, Color(0xFFFFA726), setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "epub")),
+    APKS("APKs", Icons.Rounded.Android, Color(0xFF66BB6A), setOf("apk", "apks", "xapk", "apkm")),
+    ARCHIVES("Archives", Icons.Rounded.FolderZip, Color(0xFF8D6E63), setOf("zip", "rar", "7z", "tar", "gz", "xz")),
+}
+
+private class Entry(val path: String, val size: Long)
+
+// Kept in memory so returning to Home is instant while a fresh scan runs
+private var lastScan: Map<Kind, List<Entry>> = emptyMap()
+
+private fun scan(context: Context): Map<Kind, List<Entry>> {
+    val found = Kind.entries.associateWith { mutableListOf<Entry>() }
+    val columns = arrayOf(MediaStore.MediaColumns.DATA, MediaStore.MediaColumns.SIZE)
+    context.contentResolver.query(MediaStore.Files.getContentUri("external"), columns, null, null, "date_modified DESC")?.use { c ->
+        while (c.moveToNext()) {
+            val path = c.getString(0) ?: continue
+            val ext = path.substringAfterLast('.', "").lowercase()
+            val kind = Kind.entries.firstOrNull { ext in it.extensions } ?: continue
+            found.getValue(kind).add(Entry(path, c.getLong(1)))
+        }
+    }
+    return found
+}
+
+@Composable
+private fun StorageChart(style: String, parts: List<Pair<Color, Float>>, used: Float) {
+    val grow = remember(style) { Animatable(0f) }
+    LaunchedEffect(style) { grow.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+    val wave by rememberInfiniteTransition(label = "wave").animateFloat(0f, 6.2832f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "phase")
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val liquid = MaterialTheme.colorScheme.primary
+    Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val g = grow.value
+            when (style) {
+                "Pie" -> {
+                    val d = size.height - 24.dp.toPx()
+                    val at = Offset((size.width - d) / 2, 12.dp.toPx())
+                    val ring = Stroke(22.dp.toPx())
+                    drawArc(track, 0f, 360f, false, at, Size(d, d), style = ring)
+                    var start = -90f
+                    parts.forEach { (color, share) ->
+                        val sweep = share * 360f * g
+                        drawArc(color, start, sweep, false, at, Size(d, d), style = ring)
+                        start += sweep
+                    }
+                }
+                "Bar" -> {
+                    // Segments rise one after another
+                    val slot = size.width / parts.size
+                    val top = parts.maxOf { it.second }.coerceAtLeast(0.01f)
+                    parts.forEachIndexed { i, (color, share) ->
+                        val t = (g * (parts.size + 2) - i).div(3f).coerceIn(0f, 1f)
+                        val h = (size.height * share / top * t).coerceAtLeast(6.dp.toPx())
+                        drawRoundRect(color, Offset(i * slot + slot * 0.15f, size.height - h), Size(slot * 0.7f, h), CornerRadius(8.dp.toPx()))
+                    }
+                }
+                else -> {
+                    val w = 110.dp.toPx()
+                    val lid = 28.dp.toPx()
+                    val left = (size.width - w) / 2
+                    val bottom = size.height - lid / 2
+                    val level = bottom - (bottom - lid / 2) * used * g
+                    drawRect(track, Offset(left, lid / 2), Size(w, bottom - lid / 2))
+                    drawOval(track, Offset(left, bottom - lid / 2), Size(w, lid))
+                    val water = Path().apply {
+                        moveTo(left, level)
+                        for (step in 0..24) lineTo(left + w * step / 24, level + sin(wave + step / 4f) * 5.dp.toPx())
+                        lineTo(left + w, bottom)
+                        lineTo(left, bottom)
+                        close()
+                    }
+                    drawPath(water, liquid)
+                    drawOval(liquid, Offset(left, bottom - lid / 2), Size(w, lid))
+                    drawOval(liquid.copy(alpha = 0.5f), Offset(left, level - lid / 2), Size(w, lid))
+                    drawOval(track, Offset(left, 0f), Size(w, lid), style = Stroke(2.dp.toPx()))
+                }
+            }
+        }
+        if (style == "Pie") Text("${(used * 100).toInt()}% used", style = MaterialTheme.typography.titleLarge)
+    }
+}
 
 private class Preset(val name: String, val apply: (AppearancePrefs) -> AppearancePrefs)
 
@@ -61,19 +187,43 @@ fun Dashboard(
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("dashboard", Context.MODE_PRIVATE) }
     var order by remember {
-        val saved = prefs.getString("order", "").orEmpty().split(",").filter { id -> CARDS.any { it.first == id } }
+        val saved = prefs.getString("order2", "").orEmpty().split(",").filter { id -> CARDS.any { it.first == id } }
         mutableStateOf(saved + CARDS.map { it.first }.filter { it !in saved })
     }
-    var hidden by remember { mutableStateOf(prefs.getStringSet("hidden", setOf("storage")).orEmpty().toSet()) }
-    var columns by remember { mutableStateOf(prefs.getInt("columns", 2)) }
+    var hidden by remember { mutableStateOf(prefs.getStringSet("hidden2", emptySet()).orEmpty().toSet()) }
+    var chart by remember { mutableStateOf(prefs.getString("chart", "Pie") ?: "Pie") }
     var editing by remember { mutableStateOf(false) }
-    fun save() = prefs.edit().putString("order", order.joinToString(",")).putStringSet("hidden", hidden).putInt("columns", columns).apply()
+    var open by remember { mutableStateOf<Kind?>(null) }
+    val files by produceState(lastScan) {
+        value = withContext(Dispatchers.IO) { runCatching { scan(context) }.getOrDefault(lastScan) }
+        lastScan = value
+    }
+    fun save() = prefs.edit().putString("order2", order.joinToString(",")).putStringSet("hidden2", hidden).putString("chart", chart).apply()
     fun move(from: Int, to: Int) {
         if (to !in order.indices) return
         order = order.toMutableList().apply { add(to, removeAt(from)) }
         save()
     }
+    fun bytes(n: Long) = Formatter.formatFileSize(context, n)
     val root = Environment.getExternalStorageDirectory()
+
+    val kind = open
+    if (kind != null) {
+        BackHandler { open = null }
+        LazyColumn(Modifier.fillMaxSize().safeDrawingPadding()) {
+            item { TextButton({ open = null }) { Text("Back  •  ${kind.label}") } }
+            items(files[kind].orEmpty()) { entry ->
+                val file = java.io.File(entry.path)
+                ListItem(
+                    headlineContent = { Text(file.name) },
+                    supportingContent = { Text("${bytes(entry.size)}  •  ${file.parentFile?.name}") },
+                    leadingContent = { Icon(kind.icon, null, tint = kind.color) },
+                    modifier = Modifier.clickable { file.parent?.let(onFolder) },
+                )
+            }
+        }
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -84,30 +234,57 @@ fun Dashboard(
             Text("Home", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
             TextButton({ editing = !editing }) { Text(if (editing) "Done" else "Customise") }
         }
-        Button({ onFolder(root.path) }, Modifier.fillMaxWidth()) { Text("Browse internal storage") }
-        if (editing) FilledTonalButton({ columns = columns % 3 + 1; save() }) { Text("Tiles per row: $columns") }
-
         order.forEachIndexed { index, id ->
             val shown = id !in hidden
             if (shown || editing) Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(CARDS.first { it.first == id }.second, style = MaterialTheme.typography.titleMedium)
                     if (editing) Row {
                         TextButton({ move(index, index - 1) }) { Text("Up") }
                         TextButton({ move(index, index + 1) }) { Text("Down") }
                         TextButton({ hidden = if (shown) hidden + id else hidden - id; save() }) { Text(if (shown) "Hide" else "Show") }
                     } else when (id) {
-                        "folders" -> Tiles(columns, listOf("Download", "DCIM", "Pictures", "Music", "Movies", "Documents").map { name ->
-                            name to { onFolder(root.resolve(name).path) }
-                        })
-                        "tools" -> Tiles(columns, listOf("Recycle bin" to onRecycleBin, "Settings" to onSettings))
-                        "themes" -> Tiles(columns, PRESETS.map { preset -> preset.name to { onTheme(preset.apply) } })
                         "storage" -> {
                             val stat = remember { StatFs(root.path) }
-                            val used = stat.totalBytes - stat.availableBytes
-                            LinearProgressIndicator({ used.toFloat() / stat.totalBytes }, Modifier.fillMaxWidth())
-                            Text("${Formatter.formatFileSize(context, stat.availableBytes)} free of ${Formatter.formatFileSize(context, stat.totalBytes)}")
+                            val total = stat.totalBytes
+                            val used = total - stat.availableBytes
+                            val sizes = Kind.entries.map { kind -> kind to files[kind].orEmpty().sumOf { it.size } }
+                            val other = (used - sizes.sumOf { it.second }).coerceAtLeast(0)
+                            val rows = sizes.map { Triple(it.first.label, it.first.color, it.second) } + Triple("Other and system", Color(0xFF78909C), other)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("Pie", "Bar", "Cylinder").forEach { name ->
+                                    FilterChip(selected = chart == name, onClick = { chart = name; save() }, label = { Text(name) })
+                                }
+                            }
+                            StorageChart(chart, rows.map { it.second to it.third.toFloat() / total }, used.toFloat() / total)
+                            Text("${bytes(used)} used  •  ${bytes(total - used)} free  •  ${bytes(total)} total")
+                            rows.forEach { (label, color, size) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.size(10.dp).background(color, CircleShape))
+                                    Text(label, Modifier.weight(1f).padding(start = 8.dp))
+                                    Text(bytes(size))
+                                }
+                            }
+                            Button({ onFolder(root.path) }, Modifier.fillMaxWidth()) { Text("Browse files") }
                         }
+                        "categories" -> Kind.entries.chunked(3).forEach { line ->
+                            Row {
+                                line.forEach { kind ->
+                                    Column(Modifier.weight(1f).clickable { open = kind }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Box(Modifier.size(52.dp).background(kind.color.copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                                            Icon(kind.icon, null, tint = kind.color)
+                                        }
+                                        Text(kind.label, style = MaterialTheme.typography.labelLarge)
+                                        Text("${files[kind]?.size ?: 0} files", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                        "folders" -> Tiles(2, listOf("Download", "DCIM", "Pictures", "Music", "Movies", "Documents").map { name ->
+                            name to { onFolder(root.resolve(name).path) }
+                        })
+                        "themes" -> Tiles(3, PRESETS.map { preset -> preset.name to { onTheme(preset.apply) } })
+                        "tools" -> Tiles(2, listOf("Recycle bin" to onRecycleBin, "Settings" to onSettings))
                     }
                 }
             }
